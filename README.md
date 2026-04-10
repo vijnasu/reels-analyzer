@@ -5,32 +5,34 @@ Automatically analyze Instagram/TikTok Reels from a shared Google Drive folder �
 ## Architecture
 
 ```mermaid
-flowchart LR
-    A[Google Drive\nShared Folder] -->|OAuth 2.0| B[Download\nVideos]
-    B --> C[Extract\nFrames]
-    B --> D[Extract\nAudio]
-    C -->|OpenCV| E[LLaVA\nVision Analysis]
-    D -->|ffmpeg| F[Whisper\nTranscription]
-    F -->|Speech?| G{Has Speech?}
-    G -->|Yes| H[Language-aware\nPrompt]
-    G -->|No| I[Visual-only\nPrompt]
+%%{init: {'theme': 'default', 'themeVariables': {'fontSize': '18px', 'fontFamily': 'arial'}}}%%
+flowchart TD
+    A["🌐 Google Drive<br/>Shared Folder"] -->|OAuth 2.0| B["📥 Download<br/>Videos"]
+    B --> C["🎞️ Extract<br/>Frames"]
+    B --> D["🔊 Extract<br/>Audio"]
+    C -->|OpenCV| E["👁️ LLaVA<br/>Vision Analysis"]
+    D -->|ffmpeg| F["🎙️ Whisper<br/>Transcription"]
+    F --> G{"🗣️ Has Speech?"}
+    G -->|Yes| H["🌍 Language-aware<br/>Prompt"]
+    G -->|No| I["🖼️ Visual-only<br/>Prompt"]
     H --> E
     I --> E
-    E -->|Ollama| J[Generate Title\nCaption & Hashtags]
-    J --> K[CSV Export]
+    E -->|Ollama| J["✨ Generate Title<br/>Caption & Hashtags"]
+    J --> K["📄 CSV Export"]
 ```
 
 ## Pipeline
 
 ```mermaid
+%%{init: {'theme': 'default', 'themeVariables': {'fontSize': '18px', 'fontFamily': 'arial'}}}%%
 sequenceDiagram
-    participant U as User
-    participant M as main.py
-    participant GD as Google Drive API
-    participant FE as Frame Extractor
-    participant AA as Audio Analyzer
-    participant OL as Ollama LLaVA
-    participant EX as Exporter
+    participant U as 👤 User
+    participant M as ⚙️ main.py
+    participant GD as 🌐 Google Drive API
+    participant FE as 🎞️ Frame Extractor
+    participant AA as 🎙️ Audio Analyzer
+    participant OL as 🧠 Ollama LLaVA
+    participant EX as 📄 Exporter
 
     U->>M: python main.py
     M->>OL: Pre-flight check
@@ -63,20 +65,21 @@ sequenceDiagram
 Re-runs skip already-completed work automatically:
 
 ```mermaid
+%%{init: {'theme': 'default', 'themeVariables': {'fontSize': '18px', 'fontFamily': 'arial'}}}%%
 flowchart TD
-    A[Start Processing Reel] --> B{Analysis\ncached?}
-    B -->|Yes| C[Load from .cache/\nSkip everything]
-    B -->|No| D{Frames\nextracted?}
-    D -->|All present| E[Reuse frames]
-    D -->|Need more| F[Extract only\nnew frames]
-    E --> G{Audio\ntranscribed?}
+    A["🎬 Start Processing Reel"] --> B{"💾 Analysis<br/>cached?"}
+    B -->|Yes| C["✅ Load from .cache/<br/>Skip everything"]
+    B -->|No| D{"🎞️ Frames<br/>extracted?"}
+    D -->|All present| E["✅ Reuse frames"]
+    D -->|Need more| F["📸 Extract only<br/>new frames"]
+    E --> G{"🎙️ Audio<br/>transcribed?"}
     F --> G
-    G -->|Cached| H[Load transcript\nfrom audio/]
-    G -->|Not cached| I[Run Whisper]
-    H --> J[Run LLaVA Analysis]
+    G -->|Cached| H["✅ Load transcript<br/>from audio/"]
+    G -->|Not cached| I["🔄 Run Whisper"]
+    H --> J["🧠 Run LLaVA Analysis"]
     I --> J
-    J --> K[Save to cache]
-    C --> L[Done]
+    J --> K["💾 Save to cache"]
+    C --> L["✅ Done"]
     K --> L
 ```
 
