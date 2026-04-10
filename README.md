@@ -24,7 +24,7 @@ flowchart TD
 ## Pipeline
 
 ```mermaid
-%%{init: {'theme': 'default', 'themeVariables': {'fontSize': '18px', 'fontFamily': 'arial'}}}%%
+%%{init: {'theme': 'default', 'themeVariables': {'fontSize': '24px', 'fontFamily': 'arial', 'actorFontSize': '20px', 'messageFontSize': '22px', 'loopTextFontSize': '20px', 'noteFontSize': '20px'}}}%%
 sequenceDiagram
     participant U as 👤 User
     participant M as ⚙️ main.py
