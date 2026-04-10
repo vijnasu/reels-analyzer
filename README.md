@@ -1,53 +1,155 @@
 # Reels Analyzer
 
-Automatically analyze Instagram/TikTok Reels from a shared Google Drive folder and generate **titles**, **captions**, and **high-reach hashtags** using local AI (Ollama LLaVA).
+Automatically analyze Instagram/TikTok Reels from a shared Google Drive folder — generates **titles**, **captions**, and **high-reach hashtags** using local AI. Supports **multilingual audio transcription** with language-aware content generation.
 
-## How It Works
+## Architecture
 
-1. **Downloads** all video reels from a shared Google Drive folder
-2. **Extracts** representative frames from each video (5 evenly-spaced frames)
-3. **Analyzes** frames using Ollama's LLaVA vision model to understand content
-4. **Generates** catchy titles, engaging captions, and 15 high-reach hashtags per reel
-5. **Exports** results to CSV and Excel
+```mermaid
+flowchart LR
+    A[Google Drive\nShared Folder] -->|OAuth 2.0| B[Download\nVideos]
+    B --> C[Extract\nFrames]
+    B --> D[Extract\nAudio]
+    C -->|OpenCV| E[LLaVA\nVision Analysis]
+    D -->|ffmpeg| F[Whisper\nTranscription]
+    F -->|Speech?| G{Has Speech?}
+    G -->|Yes| H[Language-aware\nPrompt]
+    G -->|No| I[Visual-only\nPrompt]
+    H --> E
+    I --> E
+    E -->|Ollama| J[Generate Title\nCaption & Hashtags]
+    J --> K[CSV Export]
+```
+
+## Pipeline
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant M as main.py
+    participant GD as Google Drive API
+    participant FE as Frame Extractor
+    participant AA as Audio Analyzer
+    participant OL as Ollama LLaVA
+    participant EX as Exporter
+
+    U->>M: python main.py
+    M->>OL: Pre-flight check
+    OL-->>M: ✓ Model ready
+
+    M->>GD: Authenticate & list folder (recursive)
+    GD-->>M: Video list (resolves shortcuts)
+
+    loop Each Reel
+        M->>M: Check analysis cache
+        alt Cached
+            M-->>M: Skip processing
+        else Not cached
+            M->>FE: Extract frames (incremental)
+            FE-->>M: Frame paths
+            M->>AA: Extract & transcribe audio
+            AA-->>M: Transcript + language
+            M->>OL: Frames + audio context
+            OL-->>M: Title, caption, hashtags
+            M->>M: Save to cache
+        end
+    end
+
+    M->>EX: Export all results
+    EX-->>U: downloads/reels_analysis.csv
+```
+
+## Smart Caching
+
+Re-runs skip already-completed work automatically:
+
+```mermaid
+flowchart TD
+    A[Start Processing Reel] --> B{Analysis\ncached?}
+    B -->|Yes| C[Load from .cache/\nSkip everything]
+    B -->|No| D{Frames\nextracted?}
+    D -->|All present| E[Reuse frames]
+    D -->|Need more| F[Extract only\nnew frames]
+    E --> G{Audio\ntranscribed?}
+    F --> G
+    G -->|Cached| H[Load transcript\nfrom audio/]
+    G -->|Not cached| I[Run Whisper]
+    H --> J[Run LLaVA Analysis]
+    I --> J
+    J --> K[Save to cache]
+    C --> L[Done]
+    K --> L
+```
+
+| Layer | What's Cached | Invalidated When |
+|-------|--------------|------------------|
+| Video download | File on disk in `downloads/` | Manually deleted |
+| Frame extraction | JPEGs in `frames/` | `FRAMES_PER_VIDEO` increased (extracts only new frames) |
+| Audio transcription | JSON in `audio/` | `WHISPER_MODEL_SIZE` changed |
+| Full analysis | JSON in `.cache/` | `FRAMES_PER_VIDEO` changed |
+
+## Features
+
+- **Recursive Drive scanning** — walks subfolders, preserves directory structure locally
+- **Shortcut resolution** — handles Google Drive shortcuts transparently
+- **Multilingual audio** — detects 25+ languages; generates captions in the audio's language (e.g. Hindi → Devanagari captions)
+- **Speech vs music detection** — if no speech is found, analysis is purely visual
+- **Incremental processing** — never re-downloads, re-extracts, or re-analyzes completed work
+- **All local AI** — no API keys needed beyond Google Drive; runs Ollama + Whisper on your machine
 
 ## Prerequisites
 
-- **Python 3.10+**
-- **Ollama** installed and running with the `llava` model
-- **Google Cloud** OAuth credentials (`client_secret.json`)
+| Tool | Purpose | Install |
+|------|---------|---------|
+| **Python 3.10+** | Runtime | [python.org](https://www.python.org/downloads/) |
+| **Ollama** | LLaVA vision model | [ollama.com](https://ollama.com) |
+| **ffmpeg** | Audio extraction | `winget install ffmpeg` or [ffmpeg.org](https://ffmpeg.org/download.html) |
+| **Google Cloud OAuth** | Drive API access | [console.cloud.google.com](https://console.cloud.google.com/) |
 
 ## Setup
 
-### 1. Install dependencies
+### 1. Clone & install dependencies
 
 ```bash
+git clone https://github.com/vijnasu/reels-analyzer.git
+cd reels-analyzer
 pip install -r requirements.txt
 ```
 
 ### 2. Set up Ollama
 
 ```bash
-# Install Ollama from https://ollama.com
 ollama pull llava
-ollama serve  # if not already running
+ollama serve        # if not already running
 ```
 
-### 3. Set up Google Drive API access
+### 3. Set up Google Drive API
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project (or use existing) and enable the **Google Drive API**
-3. Create **OAuth 2.0 Client ID** credentials (Desktop application)
-4. Download the credentials JSON and save as `client_secret.json` in this folder
-5. On first run, a browser window will open for authentication
+2. Create a project → enable **Google Drive API**
+3. Create **OAuth 2.0 Client ID** (Desktop application)
+4. Download the JSON → save as `client_secret.json` in the project root
+5. First run opens a browser for one-time consent
 
-### 4. Configure (optional)
+### 4. Configure environment
 
-Edit `config.py` to change:
-- `DRIVE_FOLDER_ID` — the Google Drive folder to scan
-- `OLLAMA_MODEL` — the Ollama model to use (default: `llava`)
-- `FRAMES_PER_VIDEO` — frames to extract per video (default: 5)
+```bash
+cp .env.example .env
+```
 
-## Usage
+Edit `.env` with your values:
+
+```env
+DRIVE_FOLDER_ID=your_google_drive_folder_id_here
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llava
+WHISPER_MODEL_SIZE=large-v3    # tiny | base | small | medium | large-v3
+FRAMES_PER_VIDEO=10
+```
+
+> **Tip:** Extract the folder ID from your Drive URL:
+> `https://drive.google.com/drive/folders/`**`1mJ1o242Qvvv...`** ← this part
+
+### 5. Run
 
 ```bash
 python main.py
@@ -55,33 +157,60 @@ python main.py
 
 ## Output
 
-Results are saved to:
-- `reels_analysis.csv` — CSV file
-- `reels_analysis.xlsx` — Excel file
+Results are saved to `downloads/reels_analysis.csv`.
 
-Each row contains:
-| Column | Description |
-|--------|-------------|
-| Video File | Original file name |
-| Duration (s) | Video duration in seconds |
-| Title | AI-generated catchy title |
-| Caption | Engaging caption with call-to-action |
-| Hashtags | 15 high-reach hashtags with # prefix |
-| Hashtag Count | Number of hashtags |
-| AI Description | Detailed description of video content |
+### CSV Columns
+
+| Column | Description | Example |
+|--------|-------------|---------|
+| **Video File** | Relative path preserving Drive folder structure | `subfolder/reel_01.mp4` |
+| **Duration (s)** | Video length in seconds | `28.5` |
+| **Audio Language** | Detected spoken language, or "No speech" | `Hindi` |
+| **Title** | AI-generated catchy title (in audio language) | `भगवान की अद्भुत लीला` |
+| **Caption** | Engaging 2–4 sentence caption with CTA | `यह वीडियो आपका दिल छू लेगा...` |
+| **Hashtags** | 15 high-reach hashtags with `#` prefix | `#reels #viral #हिंदी #trending ...` |
+| **Hashtag Count** | Number of hashtags | `15` |
+| **Transcript** | Full audio transcription (if speech detected) | `बागेश्वर धाम सरकार ने कहा...` |
+| **AI Description** | Detailed visual description from LLaVA | `The video shows a spiritual gathering...` |
+
+### Sample Output
+
+| Video File | Duration (s) | Audio Language | Title | Hashtags |
+|-----------|-------------|---------------|-------|----------|
+| `reel_spiritual_01.mp4` | 32.1 | Hindi | भक्ति का असली अनुभव | `#reels #viral #भक्ति #trending #spiritual ...` |
+| `reel_dance_02.mp4` | 15.8 | No speech | Epic Dance Moves You Need to See | `#reels #dance #viral #explorepage #fyp ...` |
+| `folder_a/reel_03.mp4` | 45.0 | English | The Secret Nobody Talks About | `#reels #motivation #viral #trending ...` |
 
 ## Project Structure
 
 ```
-Reels/
-├── main.py              # Entry point — run this
-├── config.py            # Configuration (folder ID, model, paths)
-├── drive_downloader.py  # Google Drive authentication & download
-├── frame_extractor.py   # OpenCV frame extraction
-├── analyzer.py          # Ollama LLaVA analysis & content generation
-├── exporter.py          # CSV/Excel export
-├── requirements.txt     # Python dependencies
-├── client_secret.json   # (you provide) Google OAuth credentials
-├── downloads/           # (auto-created) Downloaded videos
-└── frames/              # (auto-created) Extracted frames
+reels-analyzer/
+├── main.py               # Entry point — orchestrates the 4-step pipeline
+├── config.py             # Configuration loaded from .env
+├── drive_downloader.py   # Google Drive auth, recursive listing & download
+├── frame_extractor.py    # OpenCV frame extraction (incremental)
+├── audio_analyzer.py     # ffmpeg audio extraction + Whisper transcription
+├── analyzer.py           # Ollama LLaVA vision analysis + content generation
+├── exporter.py           # CSV export
+├── requirements.txt      # Python dependencies
+├── .env.example          # Environment template (copy to .env)
+├── .gitignore            # Excludes secrets, data, caches
+└── README.md
 ```
+
+Auto-created at runtime (gitignored):
+
+```
+├── downloads/            # Downloaded videos (preserves Drive folder names)
+│   └── reels_analysis.csv
+├── frames/               # Extracted video frames
+├── audio/                # Extracted WAV + transcription cache
+├── .cache/               # Full analysis result cache
+├── client_secret.json    # Your Google OAuth credentials
+├── token.json            # Auto-generated auth token
+└── .env                  # Your configuration
+```
+
+## License
+
+MIT
