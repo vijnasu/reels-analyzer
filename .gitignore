@@ -1,0 +1,30 @@
+# Secrets & credentials
+.env
+token.json
+client_secret.json
+
+# Generated data
+downloads/
+frames/
+audio/
+.cache/
+
+# Output
+reels_analysis.csv
+reels_analysis.xlsx
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
